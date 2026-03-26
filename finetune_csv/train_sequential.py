@@ -38,6 +38,15 @@ class SequentialTrainer:
         return device
     
     def _setup_distributed(self):
+        if getattr(self.config, "use_ddp", False):
+            if self.world_size <= 1:
+                raise RuntimeError(
+                    "distributed.use_ddp=true but WORLD_SIZE<=1. "
+                    "Launch with torchrun --standalone --nproc_per_node=<gpu_count>."
+                )
+            if not torch.cuda.is_available():
+                raise RuntimeError("distributed.use_ddp=true but CUDA is unavailable.")
+
         if self.world_size > 1 and torch.cuda.is_available():
             backend = os.environ.get("DIST_BACKEND", "nccl").lower()
             if not dist.is_initialized():
@@ -244,7 +253,7 @@ class SequentialTrainer:
         if self.rank == 0:
             print("Starting fine-tuning training...")
         start_time = time.time()
-        best_val_loss = train_model(
+        best_metrics = train_model(
             model,
             tokenizer,
             self.device,
@@ -254,7 +263,12 @@ class SequentialTrainer:
         )
         training_time = time.time() - start_time
         
-        final_msg = f"Basemodel training completed! Best validation loss: {best_val_loss:.4f}\nTraining time: {training_time/60:.2f} minutes\nModel saved to: {self.config.basemodel_save_path}"
+        final_msg = (
+            f"Basemodel training completed! Best val_close_mae: {best_metrics['val_close_mae']:.6f}\n"
+            f"Best validation loss: {best_metrics['val_loss']:.4f}\n"
+            f"Training time: {training_time/60:.2f} minutes\n"
+            f"Model saved to: {self.config.basemodel_save_path}"
+        )
         logger.info(final_msg)
         if self.rank == 0:
             print(f"\n{final_msg}")
@@ -281,6 +295,10 @@ class SequentialTrainer:
                 if not success:
                     print("Tokenizer training failed, terminating training")
                     return False
+                if dist.is_available() and dist.is_initialized():
+                    if self.rank == 0:
+                        print("Synchronizing ranks after tokenizer phase...")
+                    dist.barrier()
             else:
                 print("Skipping Tokenizer training phase")
             
@@ -289,6 +307,10 @@ class SequentialTrainer:
                 if not success:
                     print("Basemodel training failed, terminating training")
                     return False
+                if dist.is_available() and dist.is_initialized():
+                    if self.rank == 0:
+                        print("Synchronizing ranks after basemodel phase...")
+                    dist.barrier()
             else:
                 print("Skipping Basemodel training phase")
             

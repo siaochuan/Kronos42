@@ -19,6 +19,7 @@ sys.path.append("../")
 from model import KronosTokenizer
 from finetune_base_model import CustomKlineDataset
 from config_loader import CustomFinetuneConfig
+from normalization_utils import save_normalization_metadata
 
 
 def set_seed(seed: int, rank: int = 0):
@@ -94,6 +95,7 @@ def create_dataloaders(config):
     if not dist.is_available() or not dist.is_initialized() or dist.get_rank() == 0:
         print("Creating tokenizer training data loaders...")
     
+    cache_device = getattr(config, 'cache_device', None)
     train_dataset = CustomKlineDataset(
         data_path=config.data_path,
         data_type="train",
@@ -103,7 +105,12 @@ def create_dataloaders(config):
         seed=config.seed,
         train_ratio=config.train_ratio,
         val_ratio=config.val_ratio,
-        test_ratio=config.test_ratio
+        test_ratio=config.test_ratio,
+        symbol_col=getattr(config, 'symbol_col', 'order_book_id'),
+        max_samples=getattr(config, 'max_train_samples', None),
+        normalization_mode=getattr(config, 'normalization_mode', 'history_zscore'),
+        normalization_epsilon=getattr(config, 'normalization_epsilon', 1e-5),
+        cache_device=cache_device,
     )
     
     val_dataset = CustomKlineDataset(
@@ -115,19 +122,27 @@ def create_dataloaders(config):
         seed=config.seed + 1,
         train_ratio=config.train_ratio,
         val_ratio=config.val_ratio,
-        test_ratio=config.test_ratio
+        test_ratio=config.test_ratio,
+        symbol_col=getattr(config, 'symbol_col', 'order_book_id'),
+        max_samples=getattr(config, 'max_val_samples', None),
+        normalization_mode=getattr(config, 'normalization_mode', 'history_zscore'),
+        normalization_epsilon=getattr(config, 'normalization_epsilon', 1e-5),
+        cache_device=cache_device,
     )
     
     use_ddp = dist.is_available() and dist.is_initialized()
     train_sampler = DistributedSampler(train_dataset, num_replicas=dist.get_world_size(), rank=dist.get_rank(), shuffle=True) if use_ddp else None
     val_sampler = DistributedSampler(val_dataset, num_replicas=dist.get_world_size(), rank=dist.get_rank(), shuffle=False, drop_last=False) if use_ddp else None
+    using_device_cache = cache_device not in (None, '', False)
+    num_workers = 0 if using_device_cache else config.num_workers
+    pin_memory = not using_device_cache
 
     train_loader = DataLoader(
         train_dataset,
         batch_size=config.batch_size,
         shuffle=(train_sampler is None),
-        num_workers=config.num_workers,
-        pin_memory=True,
+        num_workers=num_workers,
+        pin_memory=pin_memory,
         drop_last=True,
         sampler=train_sampler
     )
@@ -136,8 +151,8 @@ def create_dataloaders(config):
         val_dataset,
         batch_size=config.batch_size,
         shuffle=False,
-        num_workers=config.num_workers,
-        pin_memory=True,
+        num_workers=num_workers,
+        pin_memory=pin_memory,
         drop_last=False,
         sampler=val_sampler
     )
@@ -189,8 +204,8 @@ def train_tokenizer(model, device, config, save_dir, logger):
         if train_sampler is not None:
             train_sampler.set_epoch(epoch)
         
-        for batch_idx, (ori_batch_x, _) in enumerate(train_loader):
-            ori_batch_x = ori_batch_x.squeeze(0).to(device, non_blocking=True)
+        for batch_idx, batch in enumerate(train_loader):
+            ori_batch_x = batch["full_seq"].to(device, non_blocking=True)
             
             current_batch_total_loss = 0.0
             for j in range(accumulation_steps):
@@ -238,8 +253,8 @@ def train_tokenizer(model, device, config, save_dir, logger):
         val_sample_count_rank = 0
         
         with torch.no_grad():
-            for ori_batch_x, _ in val_loader:
-                ori_batch_x = ori_batch_x.squeeze(0).to(device, non_blocking=True)
+            for batch in val_loader:
+                ori_batch_x = batch["full_seq"].to(device, non_blocking=True)
                 zs, _, _, _ = (model.module if use_ddp else model)(ori_batch_x)
                 _, z = zs
                 val_loss_item = F.mse_loss(z, ori_batch_x)
@@ -271,6 +286,7 @@ def train_tokenizer(model, device, config, save_dir, logger):
                 model_save_path = os.path.join(save_dir, "best_model")
                 os.makedirs(model_save_path, exist_ok=True)
                 (model.module if use_ddp else model).save_pretrained(model_save_path)
+                save_normalization_metadata(model_save_path, getattr(config, 'normalization_mode', 'history_zscore'))
                 save_msg = f"Best model saved to: {model_save_path} (validation loss: {best_val_loss:.4f})"
                 logger.info(save_msg)
                 print(save_msg)
@@ -307,7 +323,7 @@ def main():
         tokenizer = KronosTokenizer.from_pretrained(config.pretrained_tokenizer_path)
     else:
         print("pre_trained_tokenizer=False, randomly initializing Tokenizer architecture")
-        import json, os
+        import json
         cfg_path = os.path.join(config.pretrained_tokenizer_path, 'config.json')
         with open(cfg_path, 'r') as f:
             arch = json.load(f)

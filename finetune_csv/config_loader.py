@@ -124,9 +124,15 @@ class CustomFinetuneConfig:
         self.predict_window = data_config.get('predict_window', 48)
         self.max_context = data_config.get('max_context', 512)
         self.clip = data_config.get('clip', 5.0)
+        self.symbol_col = data_config.get('symbol_col', 'order_book_id')
+        self.symbol_filter = data_config.get('symbol_filter', None)
         self.train_ratio = data_config.get('train_ratio', 0.9)
         self.val_ratio = data_config.get('val_ratio', 0.1)
         self.test_ratio = data_config.get('test_ratio', 0.0)
+        self.normalization_mode = data_config.get('normalization_mode', 'history_zscore')
+        self.normalization_epsilon = data_config.get('normalization_epsilon', 1e-5)
+        cache_device = data_config.get('cache_device', None)
+        self.cache_device = cache_device if cache_device not in ('', None) else None
         
         # training configuration
         training_config = self.loader.get_training_config()
@@ -149,6 +155,16 @@ class CustomFinetuneConfig:
         self.adam_beta2 = training_config.get('adam_beta2', 0.95)
         self.adam_weight_decay = training_config.get('adam_weight_decay', 0.1)
         self.accumulation_steps = training_config.get('accumulation_steps', 1)
+        self.use_evidential = training_config.get('use_evidential', False)
+        self.warmup_ratio = training_config.get('warmup_ratio', 0.2)
+        self.lambda_reg = training_config.get('lambda_reg', 0.1)
+        self.lambda_cov = training_config.get('lambda_cov', 0.5)
+        self.rollout_eval_batches = training_config.get('rollout_eval_batches', 128)
+        self.max_train_samples = training_config.get('max_train_samples', None)
+        self.max_val_samples = training_config.get('max_val_samples', None)
+        self.max_test_samples = training_config.get('max_test_samples', None)
+        self.checkpoint_interval = training_config.get('checkpoint_interval', 0)
+        self.max_checkpoints = training_config.get('max_checkpoints', 3)
         
         model_paths = self.loader.get_model_paths()
         self.exp_name = model_paths.get('exp_name', 'default_experiment')
@@ -200,6 +216,12 @@ class CustomFinetuneConfig:
             'train_ratio': self.train_ratio,
             'val_ratio': self.val_ratio,
             'test_ratio': self.test_ratio,
+            'normalization_mode': self.normalization_mode,
+            'normalization_epsilon': self.normalization_epsilon,
+            'cache_device': self.cache_device,
+            'normalization_mode': self.normalization_mode,
+            'normalization_epsilon': self.normalization_epsilon,
+            'cache_device': self.cache_device,
             'epochs': self.tokenizer_epochs,
             'batch_size': self.batch_size,
             'log_interval': self.log_interval,
@@ -236,6 +258,11 @@ class CustomFinetuneConfig:
             'adam_beta1': self.adam_beta1,
             'adam_beta2': self.adam_beta2,
             'adam_weight_decay': self.adam_weight_decay,
+            'use_evidential': self.use_evidential,
+            'warmup_ratio': self.warmup_ratio,
+            'lambda_reg': self.lambda_reg,
+            'lambda_cov': self.lambda_cov,
+            'rollout_eval_batches': self.rollout_eval_batches,
             'pretrained_tokenizer_path': self.finetuned_tokenizer_path,
             'pretrained_predictor_path': self.pretrained_predictor_path,
             'save_path': self.basemodel_save_path,
@@ -251,9 +278,15 @@ class CustomFinetuneConfig:
         print(f"Data path: {self.data_path}")
         print(f"Lookback window: {self.lookback_window}")
         print(f"Predict window: {self.predict_window}")
+        print(f"Symbol column: {self.symbol_col}")
+        print(f"Symbol filter: {self.symbol_filter}")
+        print(f"Normalization mode: {self.normalization_mode}")
+        print(f"Cache device: {self.cache_device}")
         print(f"Tokenizer training epochs: {self.tokenizer_epochs}")
         print(f"Basemodel training epochs: {self.basemodel_epochs}")
         print(f"Batch size: {self.batch_size}")
+        print(f"Max train samples: {self.max_train_samples}")
+        print(f"Max val samples: {self.max_val_samples}")
         print(f"Tokenizer learning rate: {self.tokenizer_learning_rate}")
         print(f"Predictor learning rate: {self.predictor_learning_rate}")
         print(f"Train tokenizer: {self.train_tokenizer}")
@@ -261,6 +294,11 @@ class CustomFinetuneConfig:
         print(f"Skip existing: {self.skip_existing}")
         print(f"Use pre-trained tokenizer: {self.pre_trained_tokenizer}")
         print(f"Use pre-trained predictor: {self.pre_trained_predictor}")
+        print(f"Use evidential head: {self.use_evidential}")
+        print(f"Evidential warmup ratio: {self.warmup_ratio}")
+        print(f"Evidential lambda_reg: {self.lambda_reg}")
+        print(f"Evidential lambda_cov: {self.lambda_cov}")
+        print(f"Rollout eval batches: {self.rollout_eval_batches}")
         print(f"Base save path: {self.base_save_path}")
         print(f"Tokenizer save path: {self.tokenizer_save_path}")
         print(f"Basemodel save path: {self.basemodel_save_path}")

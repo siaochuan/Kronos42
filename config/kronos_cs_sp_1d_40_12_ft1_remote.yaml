@@ -1,0 +1,56 @@
+data:
+  data_path: /home/solon/codex_prj/ALPHA/Kronos42/finetune_csv/data/cs_sp_hs300_1d_pre20240701_train.csv
+  symbol_col: order_book_id
+  timestamp_col: timestamps
+  lookback_window: 40
+  predict_window: 12
+  max_context: 512
+  clip: 5.0
+  train_ratio: 0.9
+  val_ratio: 0.1
+  test_ratio: 0.0
+training:
+  tokenizer_epochs: 0
+  basemodel_epochs: 5
+  batch_size: 8
+  log_interval: 100
+  num_workers: 8
+  seed: 42
+  tokenizer_learning_rate: 0.0002
+  predictor_learning_rate: 1.0e-06
+  adam_beta1: 0.9
+  adam_beta2: 0.95
+  adam_weight_decay: 0.1
+  accumulation_steps: 1
+  use_evidential: false
+  warmup_ratio: 0.2
+  lambda_reg: 0.1
+  lambda_cov: 0.5
+  rollout_eval_batches: 64
+  max_train_samples: null
+  max_val_samples: null
+model_paths:
+  pretrained_tokenizer: /home/solon/codex_prj/ALPHA/Kronos42/outputs/cs_sp_hs300_1d_40_12_ft1_remote/tokenizer/best_model
+  pretrained_predictor: /home/solon/codex_prj/ALPHA/Kronos42/outputs/cs_sp_hs300_1d_40_12_ft1_remote/basemodel/best_model
+  exp_name: cs_sp_hs300_1d_40_12_ft1_remote
+  base_path: /home/solon/codex_prj/ALPHA/Kronos42/outputs
+  base_save_path: ''
+  finetuned_tokenizer: /home/solon/codex_prj/ALPHA/Kronos42/outputs/cs_sp_hs300_1d_40_12_ft1_remote/tokenizer/best_model
+  tokenizer_save_name: tokenizer
+  basemodel_save_name: basemodel
+experiment:
+  name: kronos_cs_sp_hs300_1d_40_12_ft1_remote
+  description: HS300 daily finetune adaptive resume on full 20180101-20240701 train
+    set
+  use_comet: false
+  train_tokenizer: false
+  train_basemodel: true
+  skip_existing: false
+  pre_trained_tokenizer: true
+  pre_trained_predictor: true
+device:
+  use_cuda: true
+  device_id: 0
+distributed:
+  use_ddp: true
+  backend: nccl
