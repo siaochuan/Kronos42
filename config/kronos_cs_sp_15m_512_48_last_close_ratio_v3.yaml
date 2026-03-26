@@ -1,0 +1,87 @@
+data:
+  data_path: "/home/solon/codex_prj/ALPHA/Kronos42/finetune_csv/data/cs_sp_cni2000_15m_20180102_20240730_train.csv"
+  symbol_col: "order_book_id"
+  timestamp_col: "timestamps"
+  lookback_window: 512
+  predict_window: 48
+  max_context: 512
+  clip: 5.0
+  normalization_mode: "last_close_ratio"
+  train_ratio: 0.9
+  val_ratio: 0.1
+  test_ratio: 0.0
+
+training:
+  tokenizer_epochs: 0
+  basemodel_epochs: 3
+  batch_size: 8
+  log_interval: 100
+  num_workers: 8
+  seed: 42
+  tokenizer_learning_rate: 0.0002
+  predictor_learning_rate: 0.000001
+  adam_beta1: 0.9
+  adam_beta2: 0.95
+  adam_weight_decay: 0.1
+  accumulation_steps: 1
+  use_evidential: false
+  warmup_ratio: 0.2
+  lambda_reg: 0.1
+  lambda_cov: 0.5
+  rollout_eval_batches: 64
+  max_train_samples:
+  max_val_samples:
+  checkpoint_interval: 50000
+  max_checkpoints: 3
+
+model_paths:
+  pretrained_tokenizer: "/home/solon/codex_prj/ALPHA/Kronos42/pretrained/Kronos-Tokenizer-base-local"
+  pretrained_predictor: "/home/solon/codex_prj/ALPHA/Kronos42/outputs/staged_15m_last_close_ratio_v2/rounds/cs_sp_cni2000_15m_512_48_last_close_ratio_v2_ep01/basemodel/checkpoint_step_150000"
+  exp_name: "cs_sp_cni2000_15m_512_48_last_close_ratio_v3"
+  base_path: "/home/solon/codex_prj/ALPHA/Kronos42/outputs/staged_15m_last_close_ratio_v3"
+  base_save_path: ""
+  finetuned_tokenizer: "/home/solon/codex_prj/ALPHA/Kronos42/pretrained/Kronos-Tokenizer-base-local"
+  tokenizer_save_name: "tokenizer"
+  basemodel_save_name: "basemodel"
+
+experiment:
+  name: "kronos_cs_sp_cni2000_15m_512_48_last_close_ratio_v3"
+  description: "Continue from v2 step150k checkpoint, with loss plateau detection"
+  use_comet: false
+  train_tokenizer: false
+  train_basemodel: true
+  skip_existing: false
+  pre_trained_tokenizer: true
+  pre_trained_predictor: true
+
+device:
+  use_cuda: true
+  device_id: 0
+
+distributed:
+  use_ddp: false
+  backend: "nccl"
+
+staged:
+  prepare_csv:
+    dataset_root: "/root/datasets/cs_sp_multifreq_20180101_20250430"
+    freq: "15m"
+    split: "train"
+    start_date: "2018-01-02"
+    end_date: "2024-07-30"
+    output_csv: "/home/solon/codex_prj/ALPHA/Kronos42/finetune_csv/data/cs_sp_cni2000_15m_20180102_20240730_train.csv"
+    symbol_list: "/home/solon/codex_prj/ALPHA/Kronos42/finetune_csv/data/cni2000_symbols.txt"
+    output_manifest: "/home/solon/codex_prj/ALPHA/Kronos42/finetune_csv/data/cs_sp_cni2000_15m_20180102_20240730_train.manifest.json"
+  backtest:
+    dataset_root: "/root/datasets/cs_sp_multifreq_20180101_20250430"
+    freq: "15m"
+    eval_start: "2024-07-31"
+    eval_end: "2024-10-31"
+    topk: 50
+    score_mode: "last"
+    temperature: 1.0
+    top_p: 1.0
+    top_k_sampling: 0
+    sample_count: 1
+    deterministic: true
+    batch_series: 128

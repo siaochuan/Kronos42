@@ -74,3 +74,20 @@ venv.bak/
 temp/
 tmp/
 .python-version
+
+# Kronos42 project-specific excludes
+finetune_csv/data/
+outputs/
+pretrained/
+*.bak*
+nohup.out
+finetune_csv/nohup.out
+kronos42_*_patch.py
+_apply_edits.py
+._Kronos
+Kronos/
+finetune_csv/tools/
+finetune_csv/data/.kronos_index_cache/
+*.safetensors
+config/generated/
+config/benchmarks/
